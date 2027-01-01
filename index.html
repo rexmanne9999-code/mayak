@@ -71,7 +71,7 @@
     <div class="node" id="nSrc"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 7 9 3 5 7l4 4M17 11l4 4-4 4-4-4M8 12l4 4 4-4-4-4zM9 21a6 6 0 0 0-6-6"/></svg></i><span id="srcName">Место</span></div><div class="wire" id="w1"></div>
     <div class="node" id="nPhone"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></i><span>Телефон</span></div><div class="wire" id="w2"></div>
     <div class="node" id="nCloud"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/></svg></i><span id="cloudName">Облако</span></div><div class="wire" id="w3"></div>
-    <div class="node"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></i><span>Карта</span></div>
+    <div class="node" id="nMap"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></i><span id="mapName">Карта</span></div>
   </section>
   <section class="box"><div class="lab">Связь с картой</div><div class="mid" id="link"></div><div class="sub" id="linkNote"></div><div id="trip"></div></section>
   <section class="box"><div class="lab">Место</div><div class="mid" id="coords"></div><div class="line"><div class="sub" id="detail"></div><div class="badge" id="src" hidden></div></div></section>
@@ -117,6 +117,23 @@
     $("clock").style.transform = "translateY(" + (d.getMinutes() % 7 - 3) * 8 + "px)"; // чтобы цифры не выжигали экран
   }
 
+  // Открытая карта слежения оставляет в облаке отметку «получила»: по ней зажигается последнее звено схемы
+  let ackAt = 0, asking = false;
+  async function askMap() {
+    const T = S.T;
+    if (!T.on || !T.url || asking || document.hidden) return;
+    asking = true;
+    try {
+      const r = await fetch(T.url + "/m/!ack.json", { cache: "no-store" });
+      const a = r.ok ? await r.json() : null;
+      ackAt = a && a.t ? Math.floor(a.t / 1000) : 0;
+    } catch (e) { }
+    asking = false;
+    screen();
+  }
+  setInterval(askMap, 15000); setTimeout(askMap, 1500);
+  document.addEventListener("visibilitychange", askMap);
+
   function screen() {
     const { T, err, fix, rough, fakeAt } = S, on = !!T.on, queue = T.q.length, sent = T.sent ? now() - T.sent : -1;
     $("car").textContent = T.url ? T.car : "Не подключён";
@@ -149,6 +166,10 @@
     $("cloudName").textContent = stuck && queue ? "Копим в память" : "Облако";
     wire("w1", place && !fake ? "flow" : "");
     wire("w2", stuck ? "stop" : online ? "flow" : "");
+    const seen = online && ackAt && now() - ackAt < 75;
+    node("nMap", seen ? "ok" : "");
+    $("mapName").textContent = seen ? "Карта открыта" : online ? "Карта закрыта" : "Карта";
+    wire("w3", seen ? "flow" : "");
     const km = ((T.m || 0) / 1000).toFixed(1).replace(".", ",");
     $("trip").innerHTML = !T.url ? "" : "<span>Пробег: " + km + " км</span> • <span" + (queue && err ? ' class="warn"' : "") + ">В кэше: " + points(queue) + "</span>";
     // Страница на iPhone не знает, спутники это или Wi-Fi: пишем только то, что известно
